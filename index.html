@@ -66,15 +66,6 @@
       <button class="pill-btn range-btn" data-range="all">All Time</button>
     </div>
 
-    <!-- Sample Data Notice -->
-    <div id="sampleBanner" class="banner hidden">
-      <span>Showing sample expenses saved locally on this device so you can test charts right away.</span>
-      <div style="display:flex;gap:12px">
-        <button id="btnBannerClear" class="btn-link" style="color:var(--error)">Start fresh</button>
-        <button id="btnBannerDismiss" class="btn-link" style="color:var(--muted)">Dismiss</button>
-      </div>
-    </div>
-
     <!-- VIEW: DASHBOARD -->
     <main id="view-dashboard" class="stack">
       <section id="kpiGrid" class="grid-kpi"></section>
@@ -290,7 +281,7 @@
             <h2 class="card-title">Data & Backup</h2>
             <p class="card-sub">Export anytime or swap to cloud sync later</p>
           </div>
-          <div class="grid-2" style="gap:8px">
+          <div class="grid-3" style="gap:8px">
             <button id="btnExportCsv" class="btn" style="flex-direction:column;align-items:flex-start">
               Export CSV
               <span style="font-weight:400;font-size:11px;color:var(--muted)">Excel / Sheets</span>
@@ -304,10 +295,6 @@
               <span style="font-weight:400;font-size:11px;color:var(--muted)">Restore backup</span>
               <input id="inputImportJson" type="file" accept="application/json" class="hidden" />
             </label>
-            <button id="btnLoadSample" class="btn" style="flex-direction:column;align-items:flex-start">
-              Reload Samples
-              <span style="font-weight:400;font-size:11px;color:var(--muted)">36 demo items</span>
-            </button>
           </div>
           <button id="btnClearAll" class="btn btn-danger btn-full">Clear All Expenses</button>
         </div>

@@ -16,9 +16,7 @@
     monthlyBudget: 35000,
     defaultPaymentMethod: "UPI",
     voiceLang: "en-IN",
-    currency: "₹",
-    sampleBannerDismissed: false,
-    isSampleData: true
+    currency: "₹"
   };
 
   class LocalStorageAdapter {

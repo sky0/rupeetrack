@@ -166,56 +166,8 @@
     return { amount, title, paymentMethod, category, date, raw: original };
   }
 
-  function buildSampleExpenses() {
-    const now = new Date();
-    const curY = now.getFullYear(), curM = now.getMonth(), curD = now.getDate();
-    const cmDay = (offset) => toISODate(new Date(curY, curM, Math.max(1, curD - offset)));
-    const prevMDate = (day) => toISODate(new Date(curY, curM - 1, Math.min(day, new Date(curY, curM, 0).getDate())));
-
-    const rows = [
-      { title: "Swiggy Lunch Bowl", amount: 340, category: "Food", paymentMethod: "UPI", date: cmDay(0), note: "Office lunch" },
-      { title: "Chai & Samosa", amount: 75, category: "Food", paymentMethod: "Cash", date: cmDay(0), note: "Evening break" },
-      { title: "Auto to Metro", amount: 50, category: "Transport", paymentMethod: "Cash", date: cmDay(0), note: "" },
-      { title: "Blinkit Vegetables & Milk", amount: 685, category: "Groceries", paymentMethod: "UPI", date: cmDay(1), note: "Weekly essentials" },
-      { title: "Metro Card Recharge", amount: 500, category: "Transport", paymentMethod: "UPI", date: cmDay(1), note: "" },
-      { title: "IndianOil Petrol", amount: 1850, category: "Transport", paymentMethod: "Credit Card", date: cmDay(2), note: "Full tank" },
-      { title: "Apollo Pharmacy", amount: 420, category: "Health", paymentMethod: "UPI", date: cmDay(2), note: "Cold & vitamins" },
-      { title: "PVR Movie Tickets", amount: 760, category: "Entertainment", paymentMethod: "Credit Card", date: cmDay(3), note: "Weekend show" },
-      { title: "Dinner at Meghana Foods", amount: 1180, category: "Food", paymentMethod: "Credit Card", date: cmDay(3), note: "With friends" },
-      { title: "Local Kirana Store", amount: 310, category: "Groceries", paymentMethod: "Cash", date: cmDay(4), note: "Atta & spices" },
-      { title: "Airtel Broadband Bill", amount: 1179, category: "Bills", paymentMethod: "Credit Card", date: cmDay(5), note: "Monthly fiber" },
-      { title: "Uber Airport Drop", amount: 890, category: "Transport", paymentMethod: "UPI", date: cmDay(6), note: "" },
-      { title: "Third Wave Coffee", amount: 365, category: "Food", paymentMethod: "UPI", date: cmDay(6), note: "Client catchup" },
-      { title: "Amazon USB-C Charger", amount: 1499, category: "Shopping", paymentMethod: "Credit Card", date: cmDay(7), note: "65W GaN adapter" },
-      { title: "Electricity Bill", amount: 2340, category: "Bills", paymentMethod: "UPI", date: cmDay(8), note: "Monthly bill" },
-      { title: "Zepto Snacks & Fruits", amount: 540, category: "Groceries", paymentMethod: "UPI", date: cmDay(9), note: "" },
-      { title: "Haircut & Grooming", amount: 450, category: "Personal", paymentMethod: "Cash", date: cmDay(10), note: "Local salon" },
-      { title: "Zomato Weekend Dinner", amount: 640, category: "Food", paymentMethod: "UPI", date: cmDay(11), note: "" },
-      { title: "Netflix Standard Plan", amount: 499, category: "Bills", paymentMethod: "Credit Card", date: cmDay(12), note: "Auto-pay" },
-      { title: "DMart Monthly Groceries", amount: 3420, category: "Groceries", paymentMethod: "Credit Card", date: cmDay(14), note: "Household stock-up" },
-      { title: "Breakfast Dosa & Coffee", amount: 160, category: "Food", paymentMethod: "Cash", date: cmDay(15), note: "" },
-      { title: "Myntra Casual Shirt", amount: 1899, category: "Shopping", paymentMethod: "Credit Card", date: cmDay(17), note: "" },
-      { title: "Mobile Postpaid Recharge", amount: 599, category: "Bills", paymentMethod: "UPI", date: cmDay(18), note: "" },
-      { title: "Rapido Bike Ride", amount: 95, category: "Transport", paymentMethod: "UPI", date: cmDay(20), note: "" },
-      { title: "Fruit Vendor", amount: 220, category: "Groceries", paymentMethod: "Cash", date: cmDay(21), note: "Apples & bananas" },
-      { title: "BigBasket Monthly Order", amount: 3150, category: "Groceries", paymentMethod: "Credit Card", date: prevMDate(4), note: "" },
-      { title: "Electricity Bill", amount: 2180, category: "Bills", paymentMethod: "UPI", date: prevMDate(6), note: "" },
-      { title: "Airtel Broadband", amount: 1179, category: "Bills", paymentMethod: "Credit Card", date: prevMDate(7), note: "" },
-      { title: "Swiggy & Zomato Orders", amount: 1620, category: "Food", paymentMethod: "UPI", date: prevMDate(10), note: "" },
-      { title: "HP Petrol Pump", amount: 1700, category: "Transport", paymentMethod: "Credit Card", date: prevMDate(12), note: "" },
-      { title: "Netflix & Spotify", amount: 618, category: "Bills", paymentMethod: "Credit Card", date: prevMDate(14), note: "" },
-      { title: "Auto & Local Transport", amount: 410, category: "Transport", paymentMethod: "Cash", date: prevMDate(16), note: "" },
-      { title: "Health Checkup Lab", amount: 1500, category: "Health", paymentMethod: "Credit Card", date: prevMDate(18), note: "" },
-      { title: "Weekend Outing & Lunch", amount: 1380, category: "Entertainment", paymentMethod: "UPI", date: prevMDate(21), note: "" },
-      { title: "Flipkart Running Shoes", amount: 2899, category: "Shopping", paymentMethod: "Credit Card", date: prevMDate(23), note: "" },
-      { title: "Vegetable Market", amount: 490, category: "Groceries", paymentMethod: "Cash", date: prevMDate(26), note: "" }
-    ];
-
-    return rows.map((r, i) => ({ id: "seed_" + i, ...r, source: "manual", createdAt: Date.now() - i * 3600000 }));
-  }
-
   global.RupeeData = {
     PAYMENT_METHODS, PM_META, CATEGORIES, CAT_MAP, SAMPLE_VOICE_PHRASES,
-    detectCategory, parseVoiceExpense, buildSampleExpenses, toISODate, addDays, todayISO
+    detectCategory, parseVoiceExpense, toISODate, addDays, todayISO
   };
 })(window);

@@ -3,7 +3,7 @@
 
   const {
     PAYMENT_METHODS, PM_META, CATEGORIES, CAT_MAP, SAMPLE_VOICE_PHRASES,
-    detectCategory, parseVoiceExpense, buildSampleExpenses, toISODate, addDays, todayISO
+    detectCategory, parseVoiceExpense, toISODate, addDays, todayISO
   } = window.RupeeData;
 
   const parseISODate = (iso) => {
@@ -203,7 +203,6 @@
     document.getElementById("timeframeBarDesktop").style.display = showRange ? "" : "none";
     document.getElementById("timeframeBarMobile").style.display = showRange ? "" : "none";
     ["dashboard", "expenses", "analytics", "settings"].forEach((v) => document.getElementById("view-" + v).classList.toggle("hidden", v !== state.tab));
-    document.getElementById("sampleBanner").classList.toggle("hidden", !(state.settings.isSampleData && !state.settings.sampleBannerDismissed && state.expenses.length && state.tab === "dashboard"));
   }
 
   function renderDashboard() {
@@ -576,11 +575,14 @@
     state.settings = await window.storageAdapter.getSettings();
     const loaded = await window.storageAdapter.listExpenses();
     if (loaded === null) {
-      state.expenses = buildSampleExpenses();
-      state.settings.isSampleData = true;
-      await window.storageAdapter.saveExpenses(state.expenses);
-      await window.storageAdapter.saveSettings(state.settings);
-    } else state.expenses = loaded;
+      state.expenses = [];
+    } else {
+      const cleaned = loaded.filter((e) => !(typeof e.id === "string" && e.id.startsWith("seed_")));
+      state.expenses = cleaned;
+      if (cleaned.length !== loaded.length) {
+        await window.storageAdapter.saveExpenses(cleaned);
+      }
+    }
 
     document.getElementById("catSelectGroup").innerHTML = CATEGORIES.map((c) => `
       <button type="button" class="cat-opt" data-cat="${c.id}">
@@ -650,8 +652,6 @@
     document.querySelectorAll(".pm-filter-btn").forEach((b) => (b.onclick = () => { state.filters.pm = b.dataset.pmFilter; renderExpenses(); bindDynamic(); }));
     document.getElementById("btnResetFilters").onclick = () => { state.filters = { search: "", pm: "ALL", cat: "ALL", sort: state.filters.sort }; renderExpenses(); bindDynamic(); };
     document.getElementById("btnEditBudget").onclick = () => { state.tab = "settings"; render(); };
-    document.getElementById("btnBannerDismiss").onclick = async () => { state.settings.sampleBannerDismissed = true; await window.storageAdapter.saveSettings(state.settings); renderTabs(); };
-    document.getElementById("btnBannerClear").onclick = async () => { state.expenses = []; state.settings.isSampleData = false; state.settings.sampleBannerDismissed = true; await window.storageAdapter.saveExpenses([]); await window.storageAdapter.saveSettings(state.settings); render(); showToast("Cleared sample data"); };
     document.getElementById("btnSaveSettings").onclick = async () => {
       state.settings.monthlyBudget = Math.max(100, Number(document.getElementById("setBudget").value) || 35000);
       state.settings.defaultPaymentMethod = document.getElementById("setDefaultPm").value;
@@ -677,7 +677,7 @@
         try {
           const p = JSON.parse(r.result), list = Array.isArray(p) ? p : p.expenses;
           if (!Array.isArray(list)) throw new Error();
-          state.expenses = list; state.settings.isSampleData = false;
+          state.expenses = list;
           if (p.settings) state.settings = { ...state.settings, ...p.settings };
           await window.storageAdapter.saveExpenses(list);
           await window.storageAdapter.saveSettings(state.settings);
@@ -687,14 +687,9 @@
       };
       r.readAsText(f);
     };
-    document.getElementById("btnLoadSample").onclick = async () => {
-      state.expenses = buildSampleExpenses(); state.settings.isSampleData = true; state.settings.sampleBannerDismissed = false;
-      await window.storageAdapter.saveExpenses(state.expenses); await window.storageAdapter.saveSettings(state.settings);
-      render(); showToast("Reloaded 36 sample expenses");
-    };
     document.getElementById("btnClearAll").onclick = async () => {
-      const prev = state.expenses.slice(); state.expenses = []; state.settings.isSampleData = false;
-      await window.storageAdapter.saveExpenses([]); await window.storageAdapter.saveSettings(state.settings);
+      const prev = state.expenses.slice(); state.expenses = [];
+      await window.storageAdapter.saveExpenses([]);
       render(); showToast("Cleared all expenses", async () => { state.expenses = prev; await window.storageAdapter.saveExpenses(prev); render(); });
     };
 
