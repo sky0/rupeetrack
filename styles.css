@@ -370,6 +370,28 @@ button, a, input, select, textarea {
   padding: 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg);
   display: flex; flex-direction: column; gap: 9px;
 }
+.voice-lang-row {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; width: 100%;
+}
+.voice-lang-chip {
+  padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--bg); color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.voice-lang-chip.active {
+  background: var(--primary); color: var(--primary-fg); border-color: var(--primary);
+}
+.field-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.voice-helper-row {
+  display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; width: 100%;
+}
+.voice-heard {
+  font-size: 13px; font-weight: 600; color: var(--fg);
+  padding: 6px 10px; border-radius: 10px; width: 100%;
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+  word-break: break-word;
+}
 .sample-chip {
   padding: 6px 11px; border-radius: 999px; border: 1px solid var(--border);
   background: var(--bg); font-size: 12px; cursor: pointer; text-align: left;

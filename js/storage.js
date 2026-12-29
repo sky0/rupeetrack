@@ -15,7 +15,7 @@
   const DEFAULT_SETTINGS = {
     monthlyBudget: 35000,
     defaultPaymentMethod: "UPI",
-    voiceLang: "en-IN",
+    voiceLang: "auto",
     currency: "₹"
   };
 
