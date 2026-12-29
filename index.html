@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>RupeeTrack — Everyday Expense Tracker</title>
+  <meta name="description" content="Track everyday expenses manually or by voice, categorize spending, monitor Cash, Credit Card, and UPI, and explore intermediate analytics." />
+
+  <!-- PWA & iPhone Home Screen Support (free, no App Store fee) -->
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="RupeeTrack" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">₹</div>
+        <div style="min-width:0">
+          <div style="display:flex;align-items:center;gap:8px">
+            <h1>RupeeTrack</h1>
+            <span class="badge-local">Local PWA</span>
+          </div>
+          <p class="truncate">Cash · Credit Card · UPI tracker</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btnHeaderVoice" type="button" class="btn" title="Voice Entry">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+          <span>Voice</span>
+        </button>
+        <button id="btnHeaderAdd" type="button" class="btn btn-primary">+ Add</button>
+      </div>
+    </header>
+
+    <!-- Desktop Navigation -->
+    <nav class="desktop-nav" aria-label="Main navigation">
+      <div class="segmented">
+        <button class="seg-btn tab-btn" data-tab="dashboard">Dashboard</button>
+        <button class="seg-btn tab-btn" data-tab="expenses">Expenses</button>
+        <button class="seg-btn tab-btn" data-tab="analytics">Analytics</button>
+        <button class="seg-btn tab-btn" data-tab="settings">Settings</button>
+      </div>
+      <div class="segmented" id="timeframeBarDesktop">
+        <button class="seg-btn range-btn" data-range="today">Today</button>
+        <button class="seg-btn range-btn" data-range="7d">7D</button>
+        <button class="seg-btn range-btn" data-range="month">This Month</button>
+        <button class="seg-btn range-btn" data-range="last_month">Last Month</button>
+        <button class="seg-btn range-btn" data-range="all">All</button>
+      </div>
+    </nav>
+
+    <!-- Mobile Range Strip -->
+    <div class="mobile-range-strip" id="timeframeBarMobile">
+      <button class="pill-btn range-btn" data-range="today">Today</button>
+      <button class="pill-btn range-btn" data-range="7d">7 Days</button>
+      <button class="pill-btn range-btn" data-range="month">This Month</button>
+      <button class="pill-btn range-btn" data-range="last_month">Last Month</button>
+      <button class="pill-btn range-btn" data-range="all">All Time</button>
+    </div>
+
+    <!-- Sample Data Notice -->
+    <div id="sampleBanner" class="banner hidden">
+      <span>Showing sample expenses saved locally on this device so you can test charts right away.</span>
+      <div style="display:flex;gap:12px">
+        <button id="btnBannerClear" class="btn-link" style="color:var(--error)">Start fresh</button>
+        <button id="btnBannerDismiss" class="btn-link" style="color:var(--muted)">Dismiss</button>
+      </div>
+    </div>
+
+    <!-- VIEW: DASHBOARD -->
+    <main id="view-dashboard" class="stack">
+      <section id="kpiGrid" class="grid-kpi"></section>
+
+      <section class="grid-5">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Payment Methods</h2>
+              <p class="card-sub">Tap any mode to filter transactions</p>
+            </div>
+            <span id="pmTotalCount" class="card-sub tabular">0 txns</span>
+          </div>
+          <div id="pmStackedBar" class="stacked-bar"></div>
+          <div id="pmCards" class="grid-3"></div>
+        </div>
+
+        <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:14px">
+          <div class="card-head" style="margin-bottom:0">
+            <div>
+              <h2 class="card-title">Monthly Budget</h2>
+              <p id="budgetMonthLabel" class="card-sub">This Month</p>
+            </div>
+            <button id="btnEditBudget" class="btn-link">Edit</button>
+          </div>
+          <div class="stack" style="gap:8px">
+            <div style="display:flex;align-items:baseline;justify-content:space-between">
+              <span id="budgetSpentVal" class="tabular" style="font-size:24px;font-weight:800">₹0</span>
+              <span id="budgetLimitVal" class="card-sub tabular">of ₹35,000</span>
+            </div>
+            <div class="progress-track"><div id="budgetBarFill" class="progress-fill" style="width:0%"></div></div>
+            <div style="display:flex;justify-content:space-between;font-size:12px">
+              <span id="budgetStatusText" style="font-weight:600">—</span>
+              <span id="budgetPaceText" class="tabular" style="color:var(--muted)">—</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="grid-5">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Spending Trend</h2>
+              <p id="dashTrendSub" class="card-sub">Daily spend</p>
+            </div>
+            <button data-goto="analytics" class="btn-link goto-btn">Deep dive →</button>
+          </div>
+          <div id="dashTrendChart" class="chart-scroll"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Where You Spend</h2>
+              <p class="card-sub">Top categories</p>
+            </div>
+            <button data-goto="analytics" class="btn-link goto-btn">All →</button>
+          </div>
+          <div id="dashTopCats" class="stack" style="gap:10px"></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title">Recent Expenses</h2>
+          <button data-goto="expenses" class="btn-link goto-btn">View all →</button>
+        </div>
+        <div id="dashRecentList" class="exp-list"></div>
+      </section>
+    </main>
+
+    <!-- VIEW: EXPENSES -->
+    <main id="view-expenses" class="stack hidden">
+      <section class="card stack" style="gap:10px">
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          <input id="expSearch" type="search" class="input" style="flex:1;min-width:180px" placeholder="Search food, Uber, Swiggy, UPI..." />
+          <select id="expSort" class="select" style="width:auto">
+            <option value="date_desc">Newest first</option>
+            <option value="date_asc">Oldest first</option>
+            <option value="amt_desc">Highest amount</option>
+            <option value="amt_asc">Lowest amount</option>
+          </select>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px">
+          <div style="display:flex;gap:6px;overflow-x:auto">
+            <button class="pill-btn pm-filter-btn" data-pm-filter="ALL">All Modes</button>
+            <button class="pill-btn pm-filter-btn" data-pm-filter="UPI">UPI</button>
+            <button class="pill-btn pm-filter-btn" data-pm-filter="Credit Card">Credit Card</button>
+            <button class="pill-btn pm-filter-btn" data-pm-filter="Cash">Cash</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <select id="expCatFilter" class="select" style="width:auto;padding:6px 10px;font-size:12px">
+              <option value="ALL">All Categories</option>
+            </select>
+            <button id="btnResetFilters" class="btn-link hidden">Clear</button>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:space-between;padding-top:8px;border-top:1px solid var(--border);font-size:12px">
+          <span id="expSummaryCount" style="color:var(--muted)" class="tabular">0 expenses</span>
+          <strong id="expSummaryTotal" class="tabular">Total: ₹0</strong>
+        </div>
+      </section>
+      <section id="expGroupedList" class="stack"></section>
+    </main>
+
+    <!-- VIEW: ANALYTICS -->
+    <main id="view-analytics" class="stack hidden">
+      <section id="insightCards" class="grid-kpi"></section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Spending Over Time</h2>
+            <p class="card-sub">Tap or hover any bar for payment breakdown</p>
+          </div>
+          <div class="segmented">
+            <button class="seg-btn gran-btn" data-gran="day">Daily</button>
+            <button class="seg-btn gran-btn" data-gran="week">Weekly</button>
+            <button class="seg-btn gran-btn" data-gran="month">Monthly</button>
+          </div>
+        </div>
+        <p id="analyticsTrendTooltip" class="card-sub" style="margin-bottom:8px;min-height:18px">Tap a bar to inspect spend & payment mode split</p>
+        <div id="analyticsTrendChart" class="chart-scroll"></div>
+      </section>
+
+      <section class="grid-5">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Category Share</h2>
+              <p class="card-sub">Tap a slice to drill down</p>
+            </div>
+          </div>
+          <div id="donutChartWrap" style="display:flex;flex-direction:column;align-items:center"></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Category Stats</h2>
+              <p class="card-sub">Total, count, avg ticket & % share</p>
+            </div>
+          </div>
+          <div id="categoryStatsList" class="stack" style="gap:9px"></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Category × Payment Method Matrix</h2>
+            <p class="card-sub">Tap any cell to filter matching expenses</p>
+          </div>
+        </div>
+        <div class="matrix-wrap"><table id="matrixTable" class="matrix-table"></table></div>
+      </section>
+
+      <section class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Spending by Day of Week</h2>
+              <p class="card-sub">Average spend per active day</p>
+            </div>
+          </div>
+          <div id="dowChart"></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Payment Mode Deep Dive</h2>
+              <p class="card-sub">Amount share vs transaction count share</p>
+            </div>
+          </div>
+          <div id="pmDeepDive" class="stack" style="gap:10px"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- VIEW: SETTINGS -->
+    <main id="view-settings" class="stack hidden">
+      <section class="grid-2">
+        <div class="card stack" style="gap:12px">
+          <div>
+            <h2 class="card-title">Preferences</h2>
+            <p class="card-sub">Saved locally on this device</p>
+          </div>
+          <label class="field">
+            <span class="field-label">Monthly Budget Target (₹)</span>
+            <input id="setBudget" type="number" min="100" step="500" class="input tabular" />
+          </label>
+          <label class="field">
+            <span class="field-label">Default Payment Method</span>
+            <select id="setDefaultPm" class="select">
+              <option value="UPI">UPI</option>
+              <option value="Credit Card">Credit Card</option>
+              <option value="Cash">Cash</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field-label">Voice Recognition Language</span>
+            <select id="setVoiceLang" class="select">
+              <option value="en-IN">English (India) — en-IN</option>
+              <option value="en-US">English (US) — en-US</option>
+              <option value="hi-IN">Hindi (India) — hi-IN</option>
+            </select>
+          </label>
+          <button id="btnSaveSettings" class="btn btn-primary btn-full">Save Preferences</button>
+        </div>
+
+        <div class="card stack" style="gap:12px">
+          <div>
+            <h2 class="card-title">Data & Backup</h2>
+            <p class="card-sub">Export anytime or swap to cloud sync later</p>
+          </div>
+          <div class="grid-2" style="gap:8px">
+            <button id="btnExportCsv" class="btn" style="flex-direction:column;align-items:flex-start">
+              Export CSV
+              <span style="font-weight:400;font-size:11px;color:var(--muted)">Excel / Sheets</span>
+            </button>
+            <button id="btnExportJson" class="btn" style="flex-direction:column;align-items:flex-start">
+              Backup JSON
+              <span style="font-weight:400;font-size:11px;color:var(--muted)">Full snapshot</span>
+            </button>
+            <label class="btn" style="flex-direction:column;align-items:flex-start">
+              Import JSON
+              <span style="font-weight:400;font-size:11px;color:var(--muted)">Restore backup</span>
+              <input id="inputImportJson" type="file" accept="application/json" class="hidden" />
+            </label>
+            <button id="btnLoadSample" class="btn" style="flex-direction:column;align-items:flex-start">
+              Reload Samples
+              <span style="font-weight:400;font-size:11px;color:var(--muted)">36 demo items</span>
+            </button>
+          </div>
+          <button id="btnClearAll" class="btn btn-danger btn-full">Clear All Expenses</button>
+        </div>
+      </section>
+
+      <section class="card stack" style="gap:8px">
+        <h2 class="card-title">Run Free on iPhone Today & Publish Later</h2>
+        <p class="card-sub">1. Deploy this folder to any free HTTPS host (GitHub Pages, Netlify, Cloudflare Pages, or Firebase Hosting).</p>
+        <p class="card-sub">2. Open the HTTPS link in <strong>iPhone Safari</strong> → tap <strong>Share</strong> → <strong>Add to Home Screen</strong>. HTTPS unlocks native iOS microphone access for Voice Entry, and the service worker keeps it working offline.</p>
+        <p class="card-sub">3. When ready to publish for other users, swap <code>js/storage.js</code> from <code>LocalStorageAdapter</code> to Firebase Auth + Firestore — zero UI rewrite needed.</p>
+      </section>
+    </main>
+  </div>
+
+  <!-- Mobile Bottom Nav -->
+  <nav class="bottom-nav" aria-label="Mobile navigation">
+    <div class="bottom-nav-inner">
+      <button class="mob-btn" data-tab="dashboard">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+        Home
+      </button>
+      <button class="mob-btn" data-tab="expenses">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+        List
+      </button>
+      <button id="btnMobAdd" class="fab-add" aria-label="Add expense">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+      <button class="mob-btn" data-tab="analytics">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        Stats
+      </button>
+      <button class="mob-btn" data-tab="settings">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        More
+      </button>
+    </div>
+  </nav>
+
+  <!-- Add / Edit / Voice Modal -->
+  <div id="expenseModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h2 id="modalTitle" style="margin:0;font-size:16px">Add Expense</h2>
+        <button id="btnCloseModal" type="button" class="icon-close" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="modalModeWrap" class="segmented" style="display:grid;grid-template-columns:1fr 1fr;width:100%">
+          <button type="button" class="seg-btn entry-mode-btn" data-entry-mode="manual">Manual Entry</button>
+          <button type="button" class="seg-btn entry-mode-btn" data-entry-mode="voice">Voice Entry</button>
+        </div>
+
+        <div id="voicePanel" class="stack hidden" style="gap:10px">
+          <div style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:6px 0">
+            <button type="button" id="btnMicRecord" class="mic-btn" aria-label="Record voice expense">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+            </button>
+            <strong id="voiceStatus" style="font-size:13px">Tap mic and say your expense</strong>
+            <span class="card-sub">Try: “Paid 250 for lunch via UPI yesterday”</span>
+            <div id="voiceNotice" class="hidden tint-warn" style="padding:8px 11px;border-radius:10px;font-size:12px;width:100%;text-align:left"></div>
+          </div>
+          <label class="field">
+            <span class="field-label">Transcript / Natural Input</span>
+            <textarea id="voiceTranscript" rows="2" class="textarea" placeholder="Type or speak e.g. 'Spent 1450 for petrol by credit card'"></textarea>
+          </label>
+          <div style="display:flex;flex-wrap:wrap;gap:6px" id="samplePhrases"></div>
+          <div id="voicePreviewCard" class="hidden" style="padding:10px;border-radius:12px;border:1px solid var(--border);background:var(--bg)">
+            <div style="font-size:11px;font-weight:700;color:var(--success);margin-bottom:6px">PARSED AUTOMATICALLY — REVIEW BELOW</div>
+            <div id="voicePreviewSummary" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+          </div>
+        </div>
+
+        <form id="expenseForm" class="stack" style="gap:12px">
+          <input type="hidden" id="editExpenseId" />
+          <label class="field">
+            <span class="field-label">Amount (₹)</span>
+            <div class="amount-wrap">
+              <span class="amount-prefix">₹</span>
+              <input id="formAmount" type="number" inputmode="decimal" step="0.01" min="0.01" required class="input amount-input tabular" placeholder="0" />
+            </div>
+          </label>
+          <label class="field">
+            <span class="field-label">What was it for?</span>
+            <input id="formTitle" type="text" required maxlength="80" class="input" placeholder="e.g. Lunch, Metro card, Groceries" />
+            <span id="autoCatHint" class="hidden" style="font-size:12px;color:var(--primary);font-weight:600"></span>
+          </label>
+          <div class="field">
+            <span class="field-label">Paid by *</span>
+            <div class="pm-opt-grid">
+              <button type="button" class="pm-opt" data-pm="UPI">UPI</button>
+              <button type="button" class="pm-opt" data-pm="Credit Card">Credit Card</button>
+              <button type="button" class="pm-opt" data-pm="Cash">Cash</button>
+            </div>
+          </div>
+          <div class="field">
+            <span class="field-label">Category</span>
+            <div id="catSelectGroup" class="cat-opt-grid"></div>
+          </div>
+          <div class="grid-2" style="gap:10px">
+            <label class="field">
+              <span class="field-label">Date</span>
+              <input id="formDate" type="date" required class="input" />
+            </label>
+            <label class="field">
+              <span class="field-label">Note (optional)</span>
+              <input id="formNote" type="text" maxlength="140" class="input" placeholder="Merchant or tag" />
+            </label>
+          </div>
+          <div style="display:flex;gap:8px;padding-top:4px">
+            <button type="button" id="btnDeleteExpense" class="btn btn-danger hidden">Delete</button>
+            <button type="submit" id="btnSubmitExpense" class="btn btn-primary" style="flex:1;padding:12px">Save Expense</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast hidden">
+    <span id="toastMsg">Saved</span>
+    <button id="toastUndo" class="btn-link hidden">Undo</button>
+  </div>
+
+  <script src="./js/storage.js"></script>
+  <script src="./js/parser.js"></script>
+  <script src="./js/app.js"></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>
