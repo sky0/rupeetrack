@@ -25,24 +25,62 @@
   const CAT_MAP = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
 
   const CAT_KEYWORDS = {
-    Food: ["food", "lunch", "dinner", "breakfast", "snack", "snacks", "chai", "tea", "coffee", "cafe", "swiggy", "zomato", "restaurant", "biryani", "dosa", "idli", "pizza", "burger", "tiffin", "juice", "bakery", "sweets", "meal", "eat", "canteen", "dominos", "starbucks"],
-    Groceries: ["grocery", "groceries", "zepto", "blinkit", "instamart", "bigbasket", "dmart", "milk", "vegetables", "veggies", "fruits", "bread", "eggs", "rice", "dal", "oil", "supermarket", "kirana", "ration", "water can", "curd"],
-    Transport: ["uber", "ola", "rapido", "auto", "rickshaw", "cab", "taxi", "metro", "bus", "train", "petrol", "diesel", "fuel", "parking", "toll", "fastag", "bike", "car", "commute", "ride"],
-    Bills: ["bill", "electricity", "bescom", "power", "water bill", "gas", "cylinder", "wifi", "broadband", "internet", "airtel", "jio", "recharge", "mobile", "phone bill", "rent", "maintenance", "netflix", "spotify", "prime", "youtube", "subscription", "insurance", "emi"],
-    Shopping: ["amazon", "flipkart", "myntra", "ajio", "meesho", "clothes", "shirt", "shoes", "bag", "shopping", "mall", "electronics", "charger", "headphones", "gift", "watch", "decor", "furniture", "books", "stationery"],
-    Health: ["medicine", "medicines", "pharmacy", "apollo", "medplus", "doctor", "clinic", "hospital", "checkup", "lab", "test", "dental", "gym", "cult", "vitamin", "protein", "health", "tablets"],
-    Entertainment: ["movie", "cinema", "pvr", "inox", "bookmyshow", "concert", "game", "gaming", "bowling", "party", "event", "show", "pub", "bar", "drinks", "outing"],
-    Personal: ["salon", "haircut", "barber", "spa", "skincare", "cosmetics", "grooming", "laundry", "dry clean", "tailor", "nykaa"],
-    Travel: ["flight", "indigo", "air india", "hotel", "airbnb", "trip", "vacation", "resort", "booking", "makemytrip", "redbus", "irctc", "ticket", "luggage"]
+    Food: [
+      "food", "lunch", "dinner", "breakfast", "brunch", "snack", "snacks", "chai", "tea", "coffee",
+      "cafe", "swiggy", "zomato", "restaurant", "hotel", "biryani", "dosa", "idli", "pizza", "burger",
+      "tiffin", "juice", "shake", "bakery", "sweets", "cake", "ice cream", "chocolate", "meal", "eat",
+      "canteen", "dominos", "kfc", "mcdonalds", "starbucks", "paratha", "roti", "sabzi", "paneer",
+      "chicken", "mutton", "maggi", "noodles", "momos", "chaat", "pani puri", "samosa", "vada", "poha"
+    ],
+    Groceries: [
+      "grocery", "groceries", "grocer", "zepto", "blinkit", "instamart", "bigbasket", "dmart",
+      "reliance smart", "spencer", "milk", "vegetables", "veggies", "fruits", "bread", "eggs", "egg",
+      "rice", "dal", "atta", "flour", "oil", "sugar", "salt", "onion", "tomato", "potato",
+      "supermarket", "kirana", "ration", "water can", "water", "curd", "butter", "cheese", "spices"
+    ],
+    Transport: [
+      "uber", "ola", "rapido", "namma yatri", "auto", "rickshaw", "cab", "taxi", "metro", "bus",
+      "train", "petrol", "diesel", "cng", "fuel", "parking", "toll", "fastag", "bike", "car",
+      "commute", "ride", "puncture", "car wash", "bike wash", "service"
+    ],
+    Bills: [
+      "bill", "electricity", "current bill", "power bill", "bescom", "power", "water bill", "gas",
+      "lpg", "cylinder", "wifi", "broadband", "internet", "airtel", "jio", "bsnl", "recharge",
+      "mobile", "phone bill", "sim", "data", "tata sky", "dth", "rent", "maintenance", "netflix",
+      "spotify", "prime", "hotstar", "youtube", "subscription", "insurance", "emi", "society"
+    ],
+    Shopping: [
+      "amazon", "flipkart", "myntra", "ajio", "meesho", "zudio", "westside", "clothes", "shirt",
+      "tshirt", "jeans", "pants", "dress", "shoes", "slippers", "bag", "shopping", "mall",
+      "electronics", "charger", "cable", "headphones", "earbuds", "phone", "gift", "watch", "decor",
+      "furniture", "books", "book", "pen", "stationery", "bottle"
+    ],
+    Health: [
+      "medicine", "medicines", "meds", "pharmacy", "apollo", "medplus", "doctor", "clinic",
+      "hospital", "checkup", "lab", "test", "blood test", "dental", "dentist", "gym", "cult",
+      "vitamin", "vitamins", "protein", "health", "tablet", "tablets", "syrup", "bandage"
+    ],
+    Entertainment: [
+      "movie", "cinema", "pvr", "inox", "bookmyshow", "concert", "game", "gaming", "bowling",
+      "party", "event", "show", "pub", "bar", "drinks", "beer", "outing", "netflix movie"
+    ],
+    Personal: [
+      "salon", "haircut", "hair", "barber", "shave", "beard", "spa", "skincare", "cosmetics",
+      "cream", "soap", "shampoo", "grooming", "laundry", "dry clean", "iron", "tailor", "nykaa"
+    ],
+    Travel: [
+      "flight", "indigo", "air india", "vistara", "hotel", "airbnb", "trip", "vacation", "resort",
+      "booking", "makemytrip", "goibibo", "redbus", "irctc", "ticket", "tickets", "luggage", "visa"
+    ]
   };
 
   const SAMPLE_VOICE_PHRASES = [
+    "Okay, paid for 250",
     "Spent 250 on lunch via UPI",
     "Paid 1450 for petrol by credit card yesterday",
     "Cash 60 for auto rickshaw",
     "Groceries 820 on Blinkit with GPay",
-    "Netflix 649 credit card",
-    "120 for coffee and snacks cash"
+    "Two fifty for coffee cash"
   ];
 
   function toISODate(d) {
@@ -70,44 +108,84 @@
   }
 
   function wordsToNumber(str) {
-    const units = { zero:0, one:1, two:2, three:3, four:4, five:5, six:6, seven:7, eight:8, nine:9, ten:10, eleven:11, twelve:12, thirteen:13, fourteen:14, fifteen:15, sixteen:16, seventeen:17, eighteen:18, nineteen:19 };
-    const tens = { twenty:20, thirty:30, forty:40, fifty:50, sixty:60, seventy:70, eighty:80, ninety:90 };
-    const pattern = /\b(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|and)\s*)+\b/gi;
+    const units = {
+      zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
+      ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16,
+      seventeen: 17, eighteen: 18, nineteen: 19
+    };
+    const tens = {
+      twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90
+    };
+    const numWord = "(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|lakh)";
+    const pattern = new RegExp(`\\b${numWord}(?:\\s+(?:and\\s+)?${numWord})*\\b`, "gi");
+
     let match;
     while ((match = pattern.exec(str)) !== null) {
-      const tokens = match[0].trim().toLowerCase().split(/\s+/);
+      const tokens = match[0].trim().toLowerCase().split(/\s+/).filter((t) => t !== "and");
+      if (!tokens.length) continue;
+
+      // Handle Indian shorthand like "two fifty" (250), "one twenty" (120), "five fifty" (550)
+      if (
+        tokens.length === 2 &&
+        tokens[0] in units && units[tokens[0]] >= 1 && units[tokens[0]] <= 9 &&
+        tokens[1] in tens
+      ) {
+        return { amount: units[tokens[0]] * 100 + tens[tokens[1]], raw: match[0].trim() };
+      }
+      if (
+        tokens.length === 3 &&
+        tokens[0] in units && units[tokens[0]] >= 1 && units[tokens[0]] <= 9 &&
+        tokens[1] in tens &&
+        tokens[2] in units && units[tokens[2]] >= 1 && units[tokens[2]] <= 9
+      ) {
+        return { amount: units[tokens[0]] * 100 + tens[tokens[1]] + units[tokens[2]], raw: match[0].trim() };
+      }
+
       let total = 0, current = 0, hasNum = false;
       for (const t of tokens) {
         if (t in units) { current += units[t]; hasNum = true; }
         else if (t in tens) { current += tens[t]; hasNum = true; }
         else if (t === "hundred") { current = (current || 1) * 100; hasNum = true; }
         else if (t === "thousand") { current = (current || 1) * 1000; total += current; current = 0; hasNum = true; }
+        else if (t === "lakh") { current = (current || 1) * 100000; total += current; current = 0; hasNum = true; }
       }
       total += current;
       if (hasNum && total > 0) return { amount: total, raw: match[0].trim() };
+    }
+
+    // Narrow fallback for common iOS dictation homophones at the end of a bare phrase, e.g. "paid for too"
+    const homo = str.match(/(?:paid|spent|pay|for)\s+(too|won|tree)\s*(?:rupees?|rs\.?|bucks)?[.!?]*$/i);
+    if (homo) {
+      const map = { too: 2, won: 1, tree: 3 };
+      return { amount: map[homo[1].toLowerCase()], raw: homo[1] };
     }
     return null;
   }
 
   function parseVoiceExpense(rawText, defaultPm = "UPI") {
-    const original = (rawText || "").trim();
+    const original = (rawText || "").replace(/\s+/g, " ").trim();
     if (!original) return null;
 
     let working = original;
     let amount = null;
 
+    // Normalize common spoken currency formatting before extracting numbers
     const amtPatterns = [
-      /(?:₹|rs\.?|inr|rupees?)\s*(\d[\d,]*(?:\.\d{1,2})?)\s*(k|thousand)?/i,
-      /(\d[\d,]*(?:\.\d{1,2})?)\s*(k|thousand)\b/i,
-      /(\d[\d,]*(?:\.\d{1,2})?)\s*(?:₹|rs\.?|inr|rupees?|bucks)\b/i,
+      /(?:₹|rs\.?|inr|rupees?)\s*(\d[\d,]*(?:\.\d{1,2})?)\s*(k|thousand|lakh|lac)?/i,
+      /(\d[\d,]*(?:\.\d{1,2})?)\s*(k|thousand|lakh|lac)\b/i,
+      /(\d[\d,]*(?:\.\d{1,2})?)\s*(?:\/-|₹|(?:rs\.?|inr|rupees?|rupee|bucks)\b)/i,
       /\b(\d[\d,]*(?:\.\d{1,2})?)\b/
     ];
     for (const re of amtPatterns) {
       const m = working.match(re);
       if (m) {
         let val = parseFloat(m[1].replace(/,/g, ""));
-        if (m[2] && /k|thousand/i.test(m[2])) val *= 1000;
-        if (!isNaN(val) && val > 0 && val < 10000000) {
+        if (m[2]) {
+          const u = m[2].toLowerCase();
+          if (u === "k" || u === "thousand") val *= 1000;
+          else if (u === "lakh" || u === "lac") val *= 100000;
+        }
+        if (!isNaN(val) && val > 0 && val < 100000000) {
           amount = Math.round(val * 100) / 100;
           working = working.replace(m[0], " ");
           break;
@@ -119,10 +197,11 @@
       if (spoken) { amount = spoken.amount; working = working.replace(spoken.raw, " "); }
     }
 
+    // Payment method
     let paymentMethod = null;
     const pmChecks = [
-      { pm: "Credit Card", re: /\b(?:credit\s*cards?|cc|visa|mastercard|hdfc\s*card|icici\s*card|axis\s*card|amex|sbi\s*card|card)\b/i },
-      { pm: "UPI",         re: /\b(?:upi|gpay|google\s*pay|phone\s*pe|phonepe|paytm|bhim|qr\s*code|qr|scanner)\b/i },
+      { pm: "Credit Card", re: /\b(?:credit\s*cards?|creditcard|cc|visa|mastercard|hdfc\s*card|icici\s*card|axis\s*card|amex|sbi\s*card|card)\b/i },
+      { pm: "UPI",         re: /\b(?:upi|g\s*pay|gpay|google\s*pay|googlepay|phone\s*pe|phonepe|pay\s*tm|paytm|bhim|qr\s*code|qr|scanner)\b/i },
       { pm: "Cash",        re: /\b(?:cash|notes?|wallet\s*cash)\b/i }
     ];
     for (const chk of pmChecks) {
@@ -131,6 +210,7 @@
     }
     if (!paymentMethod) paymentMethod = defaultPm;
 
+    // Relative dates
     let date = todayISO();
     const now = new Date();
     if (/\bday before yesterday\b/i.test(working)) {
@@ -155,13 +235,21 @@
     }
 
     const category = detectCategory(original);
+
+    // Strip conversational filler words (e.g. "Okay, paid for 250" -> clean title)
     let title = working
-      .replace(/\b(?:i\s+)?(?:spent|paid|bought|purchased|got|ordered|sent|gave|add|expense|log|record)\b/gi, " ")
-      .replace(/\b(?:for|on|via|by|using|with|through|from|at|to|in|my|a|an|the|rupees?|rs\.?|bucks)\b/gi, " ")
-      .replace(/[.,!?₹:;]+/g, " ")
+      .replace(/[.,!?₹:;/"'()]+/g, " ")
+      .replace(/\b(?:okay|ok|okey|hey|hi|hello|um+|uh+|hmm+|so|well|just|actually|please|plz|like|can|could|you|me|i|ive|i've|have|had)\b/gi, " ")
+      .replace(/\b(?:spent|spend|spending|paid|pay|paying|bought|buy|buying|purchased|got|ordered|order|sent|send|gave|give|charged|cost|costs|made|added|add|enter|save|record|log|track|put|expense|payment|transaction|amount|total|only)\b/gi, " ")
+      .replace(/\b(?:for|on|via|by|using|with|through|from|at|to|in|of|is|was|my|a|an|the|this|that|it|rupees?|rs|inr|bucks)\b/gi, " ")
       .replace(/\s+/g, " ")
       .trim();
-    title = title ? title.charAt(0).toUpperCase() + title.slice(1) : (CAT_MAP[category]?.label || "Expense");
+
+    if (!title || title.length < 2) {
+      title = category !== "Other" ? (CAT_MAP[category]?.label || "Expense") : "Expense";
+    } else {
+      title = title.charAt(0).toUpperCase() + title.slice(1);
+    }
 
     return { amount, title, paymentMethod, category, date, raw: original };
   }

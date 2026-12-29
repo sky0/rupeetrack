@@ -23,11 +23,8 @@
     <header class="app-header">
       <div class="brand">
         <div class="brand-logo" aria-hidden="true">₹</div>
-        <div style="min-width:0">
-          <div style="display:flex;align-items:center;gap:8px">
-            <h1>RupeeTrack</h1>
-            <span class="badge-local">Local PWA</span>
-          </div>
+        <div class="brand-text">
+          <h1>RupeeTrack</h1>
           <p class="truncate">Cash · Credit Card · UPI tracker</p>
         </div>
       </div>
@@ -141,24 +138,24 @@
     <!-- VIEW: EXPENSES -->
     <main id="view-expenses" class="stack hidden">
       <section class="card stack" style="gap:10px">
-        <div style="display:flex;flex-wrap:wrap;gap:8px">
-          <input id="expSearch" type="search" class="input" style="flex:1;min-width:180px" placeholder="Search food, Uber, Swiggy, UPI..." />
-          <select id="expSort" class="select" style="width:auto">
+        <div class="filter-row">
+          <input id="expSearch" type="search" class="input" placeholder="Search food, Uber, Swiggy, UPI..." />
+          <select id="expSort" class="select">
             <option value="date_desc">Newest first</option>
             <option value="date_asc">Oldest first</option>
             <option value="amt_desc">Highest amount</option>
             <option value="amt_asc">Lowest amount</option>
           </select>
         </div>
-        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px">
-          <div style="display:flex;gap:6px;overflow-x:auto">
+        <div class="filter-subrow">
+          <div class="filter-pills">
             <button class="pill-btn pm-filter-btn" data-pm-filter="ALL">All Modes</button>
             <button class="pill-btn pm-filter-btn" data-pm-filter="UPI">UPI</button>
             <button class="pill-btn pm-filter-btn" data-pm-filter="Credit Card">Credit Card</button>
             <button class="pill-btn pm-filter-btn" data-pm-filter="Cash">Cash</button>
           </div>
-          <div style="display:flex;align-items:center;gap:8px">
-            <select id="expCatFilter" class="select" style="width:auto;padding:6px 10px;font-size:12px">
+          <div class="filter-cat-wrap">
+            <select id="expCatFilter" class="select">
               <option value="ALL">All Categories</option>
             </select>
             <button id="btnResetFilters" class="btn-link hidden">Clear</button>
@@ -353,17 +350,18 @@
               <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
             </button>
             <strong id="voiceStatus" style="font-size:13px">Tap mic and say your expense</strong>
-            <span class="card-sub">Try: “Paid 250 for lunch via UPI yesterday”</span>
+            <span class="card-sub">Try: “Okay, paid for 250” or “250 lunch UPI”</span>
             <div id="voiceNotice" class="hidden tint-warn" style="padding:8px 11px;border-radius:10px;font-size:12px;width:100%;text-align:left"></div>
           </div>
           <label class="field">
             <span class="field-label">Transcript / Natural Input</span>
-            <textarea id="voiceTranscript" rows="2" class="textarea" placeholder="Type or speak e.g. 'Spent 1450 for petrol by credit card'"></textarea>
+            <textarea id="voiceTranscript" rows="2" class="textarea" placeholder="Speak or type e.g. 'Okay, paid for 250' or 'petrol 1450 card'"></textarea>
           </label>
           <div style="display:flex;flex-wrap:wrap;gap:6px" id="samplePhrases"></div>
-          <div id="voicePreviewCard" class="hidden" style="padding:10px;border-radius:12px;border:1px solid var(--border);background:var(--bg)">
-            <div style="font-size:11px;font-weight:700;color:var(--success);margin-bottom:6px">PARSED AUTOMATICALLY — REVIEW BELOW</div>
+          <div id="voicePreviewCard" class="voice-preview hidden">
+            <div style="font-size:11px;font-weight:700;color:var(--success)">PARSED AUTOMATICALLY — EDIT BELOW OR SAVE NOW</div>
             <div id="voicePreviewSummary" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+            <button type="button" id="btnVoiceQuickSave" class="btn btn-primary btn-full hidden">Save Expense</button>
           </div>
         </div>
 

@@ -37,6 +37,11 @@
     form: { entryMode: "manual", paymentMethod: "UPI", category: "Food" },
     recognition: null,
     isListening: false,
+    micSessionId: 0,
+    micMaxTimer: null,
+    micSilenceTimer: null,
+    micCooldownUntil: 0,
+    micTranscript: "",
     toastTimer: null
   };
 
@@ -471,44 +476,191 @@
     });
   }
 
-  function stopMic() {
-    if (state.recognition) { try { state.recognition.stop(); } catch {} state.recognition = null; }
+  function clearMicTimers() {
+    if (state.micMaxTimer) { clearTimeout(state.micMaxTimer); state.micMaxTimer = null; }
+    if (state.micSilenceTimer) { clearTimeout(state.micSilenceTimer); state.micSilenceTimer = null; }
+  }
+
+  function stopMic({ abort = false, statusText = "Tap mic and say your expense" } = {}) {
+    clearMicTimers();
+    state.micSessionId += 1; // invalidate any stale async callbacks from iOS Safari
+    const rec = state.recognition;
+    state.recognition = null;
+    if (rec) {
+      try {
+        rec.onstart = null;
+        rec.onresult = null;
+        rec.onerror = null;
+        rec.onend = null;
+        rec.onspeechend = null;
+        rec.onnomatch = null;
+        if (abort) rec.abort();
+        else rec.stop();
+      } catch {}
+    }
+    if (state.isListening) {
+      state.micCooldownUntil = Date.now() + 250;
+    }
     state.isListening = false;
-    document.getElementById("btnMicRecord").classList.remove("listening");
-    document.getElementById("voiceStatus").textContent = "Tap mic and say your expense";
+    const micBtn = document.getElementById("btnMicRecord");
+    if (micBtn) micBtn.classList.remove("listening");
+    const statusEl = document.getElementById("voiceStatus");
+    if (statusEl) statusEl.textContent = statusText;
   }
 
   function toggleMic() {
-    if (state.isListening) return stopMic();
+    if (state.isListening) {
+      stopMic({ abort: true, statusText: state.micTranscript ? "Stopped — review below" : "Tap mic and say your expense" });
+      return;
+    }
+    if (Date.now() < state.micCooldownUntil) {
+      setTimeout(() => { if (!state.isListening) toggleMic(); }, 220);
+      return;
+    }
+
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     const notice = document.getElementById("voiceNotice");
     if (!SR) {
       notice.textContent = "Live mic dictation requires Safari (iOS 14.5+) or Chrome over HTTPS. Type above or tap a sample phrase to test parsing!";
-      notice.classList.remove("hidden"); return;
+      notice.classList.remove("hidden");
+      return;
     }
+
+    stopMic({ abort: true });
+    const sessionId = state.micSessionId;
+    state.micTranscript = "";
+    notice.classList.add("hidden");
+
+    const micBtn = document.getElementById("btnMicRecord");
+    const statusEl = document.getElementById("voiceStatus");
+
     try {
       const rec = new SR();
       rec.lang = state.settings.voiceLang || "en-IN";
       rec.interimResults = true;
-      state.recognition = rec; state.isListening = true;
-      notice.classList.add("hidden");
-      document.getElementById("btnMicRecord").classList.add("listening");
-      document.getElementById("voiceStatus").textContent = "Listening… speak naturally";
-      rec.onresult = (ev) => {
-        let t = ""; for (let i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript;
-        document.getElementById("voiceTranscript").value = t;
-        applyVoice(t);
+      rec.continuous = false; // best reliability & fastest finalization on iOS Safari
+      rec.maxAlternatives = 3;
+
+      state.recognition = rec;
+      state.isListening = true;
+      micBtn.classList.add("listening");
+      statusEl.textContent = "Starting mic…";
+
+      // Hard watchdog: never let iOS Safari hang in "Listening..." forever
+      state.micMaxTimer = setTimeout(() => {
+        if (state.micSessionId !== sessionId) return;
+        const hadText = Boolean(state.micTranscript);
+        stopMic({
+          abort: true,
+          statusText: hadText ? "Done — review below" : "Timed out — tap mic to try again"
+        });
+        if (!hadText) {
+          notice.textContent = "Didn't catch any speech. Speak clearly near the mic, or type directly above.";
+          notice.classList.remove("hidden");
+        }
+      }, 11000);
+
+      rec.onstart = () => {
+        if (state.micSessionId !== sessionId) return;
+        statusEl.textContent = "Listening… speak now";
       };
+
+      rec.onspeechend = () => {
+        if (state.micSessionId !== sessionId) return;
+        statusEl.textContent = "Processing…";
+        if (state.micSilenceTimer) clearTimeout(state.micSilenceTimer);
+        state.micSilenceTimer = setTimeout(() => {
+          if (state.micSessionId !== sessionId) return;
+          stopMic({
+            abort: true,
+            statusText: state.micTranscript ? "Captured — review below" : "Tap mic and say your expense"
+          });
+        }, 1200);
+      };
+
+      rec.onnomatch = () => {
+        if (state.micSessionId !== sessionId) return;
+        stopMic({ abort: true, statusText: "Couldn't match speech — try again" });
+      };
+
+      rec.onresult = (ev) => {
+        if (state.micSessionId !== sessionId) return;
+
+        // Deduplicate final + interim results cleanly for iOS Safari
+        const finals = [];
+        let interim = "";
+        let altWithAmount = "";
+
+        for (let i = 0; i < ev.results.length; i++) {
+          const res = ev.results[i];
+          if (!res || !res[0]) continue;
+          const primary = (res[0].transcript || "").trim();
+          if (res.isFinal) {
+            if (primary && finals[finals.length - 1] !== primary) finals.push(primary);
+          } else {
+            interim = primary;
+          }
+          // Check alternates if primary transcript lacks a number (e.g. "paid for too" vs "paid for 2")
+          if (!altWithAmount && res.length > 1) {
+            for (let a = 1; a < res.length; a++) {
+              const altText = (res[a]?.transcript || "").trim();
+              if (/\d/.test(altText)) { altWithAmount = altText; break; }
+            }
+          }
+        }
+
+        let combined = [...finals, interim].filter(Boolean).join(" ").trim();
+        if (!combined && state.micTranscript) combined = state.micTranscript;
+        if (!combined) return;
+
+        // Prefer alternate hypothesis only when top result has no parsed amount and alternate does
+        let chosen = combined;
+        const parsedTop = parseVoiceExpense(combined, state.settings.defaultPaymentMethod);
+        if ((!parsedTop || parsedTop.amount === null) && altWithAmount) {
+          const parsedAlt = parseVoiceExpense(altWithAmount, state.settings.defaultPaymentMethod);
+          if (parsedAlt && parsedAlt.amount !== null) chosen = altWithAmount;
+        }
+
+        state.micTranscript = chosen;
+        document.getElementById("voiceTranscript").value = chosen;
+        applyVoice(chosen);
+        statusEl.textContent = finals.length ? "Got it! Finishing…" : "Listening…";
+
+        // Auto-finalize after 2.2s of silence so Safari never stalls waiting for end-of-speech
+        if (state.micSilenceTimer) clearTimeout(state.micSilenceTimer);
+        state.micSilenceTimer = setTimeout(() => {
+          if (state.micSessionId !== sessionId) return;
+          stopMic({ abort: true, statusText: "Captured — review below" });
+        }, finals.length ? 900 : 2200);
+      };
+
       rec.onerror = (err) => {
-        stopMic();
-        notice.textContent = `Mic error (${err.error}). Allow microphone permission in Safari Settings or type above.`;
+        if (state.micSessionId !== sessionId) return;
+        const code = err?.error || "unknown";
+        stopMic({ abort: true });
+        if (code === "aborted") return;
+        const msgs = {
+          "not-allowed": "Microphone permission denied. Enable Microphone for Safari in iPhone Settings → Safari.",
+          "service-not-allowed": "Speech recognition is blocked on this device or browser mode. Enable Dictation in iPhone Settings → General → Keyboard.",
+          "no-speech": "No speech heard. Tap the mic and speak clearly (e.g. 'Okay, paid for 250').",
+          "audio-capture": "No microphone found. Check that no other app is using the mic.",
+          "network": "Network hiccup during dictation. Try again or type in the box above.",
+          "language-not-supported": "Selected voice language isn't supported here. Try switching Voice Language to English (US) in Settings."
+        };
+        notice.textContent = msgs[code] || `Mic error (${code}). Tap mic to retry or type above.`;
         notice.classList.remove("hidden");
       };
-      rec.onend = stopMic;
+
+      rec.onend = () => {
+        if (state.micSessionId !== sessionId) return;
+        const hadText = Boolean(state.micTranscript);
+        stopMic({ abort: false, statusText: hadText ? "Captured — review below" : "Tap mic and say your expense" });
+      };
+
       rec.start();
     } catch {
-      stopMic();
-      notice.textContent = "Could not start microphone. Try typing or tapping a sample phrase below.";
+      stopMic({ abort: true });
+      notice.textContent = "Could not start microphone. Wait a moment and tap again, or type directly above.";
       notice.classList.remove("hidden");
     }
   }
@@ -516,24 +668,40 @@
   function applyVoice(text) {
     const p = parseVoiceExpense(text, state.settings.defaultPaymentMethod);
     const card = document.getElementById("voicePreviewCard");
-    if (!p) { card.classList.add("hidden"); return; }
+    const quickBtn = document.getElementById("btnVoiceQuickSave");
+    if (!p) {
+      card.classList.add("hidden");
+      if (quickBtn) quickBtn.classList.add("hidden");
+      return;
+    }
     if (p.amount !== null) document.getElementById("formAmount").value = p.amount;
     if (p.title) document.getElementById("formTitle").value = p.title;
     document.getElementById("formDate").value = p.date;
     state.form.paymentMethod = p.paymentMethod; state.form.category = p.category;
     syncModalUI();
     document.getElementById("voicePreviewSummary").innerHTML = `
-      <span class="tag tint-primary tabular">${p.amount !== null ? fmtINR(p.amount) : "Amount?"}</span>
+      <span class="tag tint-primary tabular">${p.amount !== null ? fmtINR(p.amount) : "Amount needed"}</span>
       <span class="tag ${PM_META[p.paymentMethod].tintClass}">${esc(p.paymentMethod)}</span>
       <span class="tag" style="background:var(--card);border:1px solid var(--border)">${esc((CAT_MAP[p.category] || CAT_MAP.Other).label)}</span>
-      <span class="tag" style="background:var(--card);border:1px solid var(--border)">${fmtFriendly(p.date)}</span>`;
+      <span class="tag" style="background:var(--card);border:1px solid var(--border)">${fmtFriendly(p.date)}</span>
+      <span class="tag" style="background:var(--card);border:1px solid var(--border)">${esc(p.title)}</span>`;
     card.classList.remove("hidden");
+    if (quickBtn) {
+      if (p.amount !== null && p.amount > 0) {
+        quickBtn.textContent = `Save ${fmtINR(p.amount)} (${p.paymentMethod})`;
+        quickBtn.classList.remove("hidden");
+      } else {
+        quickBtn.classList.add("hidden");
+      }
+    }
   }
 
   function openModal({ mode = "manual", expense = null } = {}) {
-    stopMic();
+    stopMic({ abort: true });
     document.getElementById("voiceTranscript").value = "";
     document.getElementById("voicePreviewCard").classList.add("hidden");
+    const qb = document.getElementById("btnVoiceQuickSave");
+    if (qb) qb.classList.add("hidden");
     document.getElementById("voiceNotice").classList.add("hidden");
     document.getElementById("autoCatHint").classList.add("hidden");
     if (expense) {
@@ -563,7 +731,7 @@
     document.getElementById("expenseModal").classList.remove("hidden");
   }
 
-  function closeModal() { stopMic(); document.getElementById("expenseModal").classList.add("hidden"); }
+  function closeModal() { stopMic({ abort: true }); document.getElementById("expenseModal").classList.add("hidden"); }
 
   function download(content, name, mime) {
     const url = URL.createObjectURL(new Blob([content], { type: mime }));
@@ -605,10 +773,20 @@
     document.getElementById("btnHeaderVoice").onclick = () => openModal({ mode: "voice" });
     document.getElementById("btnCloseModal").onclick = closeModal;
     document.getElementById("expenseModal").onclick = (e) => { if (e.target.id === "expenseModal") closeModal(); };
-    document.querySelectorAll(".entry-mode-btn").forEach((b) => (b.onclick = () => { state.form.entryMode = b.dataset.entryMode; if (state.form.entryMode !== "voice") stopMic(); syncModalUI(); }));
+    document.querySelectorAll(".entry-mode-btn").forEach((b) => (b.onclick = () => { state.form.entryMode = b.dataset.entryMode; if (state.form.entryMode !== "voice") stopMic({ abort: true }); syncModalUI(); }));
     document.querySelectorAll(".pm-opt").forEach((b) => (b.onclick = () => { state.form.paymentMethod = b.dataset.pm; syncModalUI(); }));
     document.getElementById("btnMicRecord").onclick = toggleMic;
     document.getElementById("voiceTranscript").oninput = (e) => applyVoice(e.target.value);
+    const quickSaveBtn = document.getElementById("btnVoiceQuickSave");
+    if (quickSaveBtn) {
+      quickSaveBtn.onclick = () => {
+        const form = document.getElementById("expenseForm");
+        if (typeof form.requestSubmit === "function") form.requestSubmit();
+        else form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+      };
+    }
+    document.addEventListener("visibilitychange", () => { if (document.hidden && state.isListening) stopMic({ abort: true }); });
+    window.addEventListener("pagehide", () => { if (state.isListening) stopMic({ abort: true }); });
     document.getElementById("formTitle").oninput = (e) => {
       if (document.getElementById("editExpenseId").value) return;
       const g = detectCategory(e.target.value), h = document.getElementById("autoCatHint");
