@@ -3,7 +3,7 @@
 
   const {
     PAYMENT_METHODS, PM_META, CATEGORIES, CAT_MAP, SAMPLE_VOICE_PHRASES,
-    detectCategory, parseVoiceExpense, toISODate, addDays, todayISO
+    detectCategory, parseVoiceExpense, parseVoiceExpenses, toISODate, addDays, todayISO
   } = window.RupeeData;
 
   const parseISODate = (iso) => {
@@ -42,6 +42,8 @@
     micSilenceTimer: null,
     micAbortFallback: null,
     micTranscript: "",
+    voiceBatch: [],
+    consecutiveNoSpeech: 0,
     toastTimer: null
   };
 
@@ -582,18 +584,28 @@
 
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     const notice = document.getElementById("voiceNotice");
+    const kbdBtn = document.getElementById("btnKbdDictate");
     if (!SR) {
       notice.textContent = "This browser doesn't support in-page mic capture. Tap 'Use iPhone Keyboard Mic' below to dictate right into the box!";
       notice.classList.remove("hidden");
+      if (kbdBtn) kbdBtn.classList.add("btn-kbd-highlight");
       return;
     }
 
-    // Must call rec.start() synchronously inside the tap handler for iOS Safari!
-    stopMic({ abort: true });
+    // Only tear down if an old session is actually still alive — calling abort() unconditionally
+    // right before start() leaves iOS Safari's CoreAudio input muted on retry #2+.
+    if (state.recognition) {
+      stopMic({ abort: false });
+    } else {
+      clearMicTimers();
+      state.micSessionId += 1;
+    }
+
     const sessionId = state.micSessionId;
     state.micTranscript = "";
     setHeardBadge("");
     notice.classList.add("hidden");
+    if (kbdBtn) kbdBtn.classList.remove("btn-kbd-highlight");
 
     const micBtn = document.getElementById("btnMicRecord");
     const statusEl = document.getElementById("voiceStatus");
@@ -617,9 +629,11 @@
         if (state.micTranscript) {
           requestGracefulStop(sessionId);
         } else {
-          stopMic({ abort: true, statusText: "Timed out — try again or use Keyboard Mic" });
-          notice.textContent = "Didn't catch any audio. On iPhone, tap 'Use iPhone Keyboard Mic' below — it uses Apple's native dictation and rarely misses a word.";
+          state.consecutiveNoSpeech += 1;
+          stopMic({ abort: true, statusText: "No speech detected — tap Keyboard Mic" });
+          notice.textContent = "iOS stopped hearing the in-page mic. Tap the highlighted 'Use iPhone Keyboard Mic' button below — Apple's native dictation works reliably every single time (even for multiple expenses in one sentence!).";
           notice.classList.remove("hidden");
+          if (kbdBtn) kbdBtn.classList.add("btn-kbd-highlight");
         }
       }, 15000);
 
@@ -638,12 +652,12 @@
             abort: true,
             statusText: state.micTranscript ? "Captured — tap Save or edit below" : "Tap mic and speak"
           });
-        }, 2500);
+        }, 4000);
       };
 
       rec.onnomatch = () => {
         if (state.micSessionId !== sessionId) return;
-        stopMic({ abort: true, statusText: "Didn't catch that — try again" });
+        stopMic({ abort: false, statusText: "Didn't catch that — try again" });
       };
 
       rec.onresult = (ev) => {
@@ -651,6 +665,8 @@
         const text = mergeSpeechResults(ev.results);
         if (!text) return;
 
+        state.consecutiveNoSpeech = 0;
+        if (kbdBtn) kbdBtn.classList.remove("btn-kbd-highlight");
         state.micTranscript = text;
         setHeardBadge(text);
         document.getElementById("voiceTranscript").value = text;
@@ -666,49 +682,118 @@
       rec.onerror = (err) => {
         if (state.micSessionId !== sessionId) return;
         const code = err?.error || "unknown";
-        stopMic({ abort: true });
+        // Use graceful stop on no-speech so iOS Safari cleanly releases CoreAudio for future retries
+        stopMic({ abort: code !== "no-speech" && code !== "aborted" });
         if (code === "aborted") return;
-        const msgs = {
-          "not-allowed": "Mic permission blocked. Allow Microphone for Safari in iPhone Settings → Safari, or tap 'Use iPhone Keyboard Mic'.",
-          "service-not-allowed": "In-page dictation is blocked by iOS here. Tap 'Use iPhone Keyboard Mic' below to use Apple's native 🎙️ dictation instead.",
-          "no-speech": "No speech heard. Try speaking closer, or tap 'Use iPhone Keyboard Mic' below.",
-          "audio-capture": "Microphone unavailable. Make sure no other app is using it.",
-          "network": "Connection hiccup during speech recognition. Try again or tap 'Use iPhone Keyboard Mic'.",
-          "language-not-supported": "This language pack isn't available. Tap 'Auto' above to match your iPhone's dictation language."
-        };
-        notice.textContent = msgs[code] || `Mic error (${code}). Tap 'Use iPhone Keyboard Mic' below for reliable dictation.`;
+        if (code === "no-speech") {
+          state.consecutiveNoSpeech += 1;
+          notice.textContent = state.consecutiveNoSpeech >= 2
+            ? "iOS Safari often mutes the in-page mic after the first capture. Tap the highlighted 'Use iPhone Keyboard Mic' button below — it uses Apple's native 🎙️ dictation and works every time!"
+            : "No speech detected. Speak clearly, or tap 'Use iPhone Keyboard Mic' below for reliable iPhone dictation.";
+          if (kbdBtn && state.consecutiveNoSpeech >= 1) kbdBtn.classList.add("btn-kbd-highlight");
+        } else {
+          const msgs = {
+            "not-allowed": "Mic permission blocked. Allow Microphone for Safari in iPhone Settings → Safari, or tap 'Use iPhone Keyboard Mic'.",
+            "service-not-allowed": "In-page dictation is blocked by iOS here. Tap 'Use iPhone Keyboard Mic' below to use Apple's native 🎙️ dictation instead.",
+            "audio-capture": "Microphone unavailable. Make sure no other app is using it.",
+            "network": "Connection hiccup during speech recognition. Try again or tap 'Use iPhone Keyboard Mic'.",
+            "language-not-supported": "This language pack isn't available. Tap 'Auto' above to match your iPhone's dictation language."
+          };
+          notice.textContent = msgs[code] || `Mic error (${code}). Tap 'Use iPhone Keyboard Mic' below for reliable dictation.`;
+        }
         notice.classList.remove("hidden");
       };
 
       rec.onend = () => {
         if (state.micSessionId !== sessionId) return;
         const hadText = Boolean(state.micTranscript);
-        stopMic({ abort: false, statusText: hadText ? "Captured — tap Save or edit below" : "Tap mic and speak" });
+        clearMicTimers();
+        state.recognition = null;
+        finalizeMicUI(hadText ? "Captured — tap Save or edit below" : "Tap mic and speak");
+        if (!hadText) {
+          state.consecutiveNoSpeech += 1;
+          if (kbdBtn && state.consecutiveNoSpeech >= 2) kbdBtn.classList.add("btn-kbd-highlight");
+        }
       };
 
       rec.start();
     } catch {
-      stopMic({ abort: true });
+      stopMic({ abort: false });
       notice.textContent = "Couldn't start mic here. Tap 'Use iPhone Keyboard Mic' below to dictate directly into the text box.";
       notice.classList.remove("hidden");
+      if (kbdBtn) kbdBtn.classList.add("btn-kbd-highlight");
     }
   }
 
-  function applyVoice(text) {
-    const p = parseVoiceExpense(text, state.settings.defaultPaymentMethod);
+  function renderVoicePreview() {
     const card = document.getElementById("voicePreviewCard");
+    const summary = document.getElementById("voicePreviewSummary");
     const quickBtn = document.getElementById("btnVoiceQuickSave");
-    if (!p) {
+    const items = state.voiceBatch || [];
+
+    if (!items.length) {
       card.classList.add("hidden");
       if (quickBtn) quickBtn.classList.add("hidden");
       return;
     }
-    if (p.amount !== null) document.getElementById("formAmount").value = p.amount;
-    if (p.title) document.getElementById("formTitle").value = p.title;
-    document.getElementById("formDate").value = p.date;
-    state.form.paymentMethod = p.paymentMethod; state.form.category = p.category;
-    syncModalUI();
-    document.getElementById("voicePreviewSummary").innerHTML = `
+
+    if (items.length >= 2) {
+      const total = items.reduce((s, it) => s + (Number(it.amount) || 0), 0);
+      summary.innerHTML = `<div class="batch-list">${items.map((it, idx) => {
+        const pmMeta = PM_META[it.paymentMethod] || PM_META.UPI;
+        const catLabel = (CAT_MAP[it.category] || CAT_MAP.Other).label;
+        return `
+          <div class="batch-row">
+            <div class="batch-main">
+              <span class="batch-title">${esc(it.title)}</span>
+              <div class="batch-meta">
+                <span>${esc(catLabel)}</span>
+                <button type="button" class="batch-pm ${pmMeta.tintClass}" data-batch-pm="${idx}" title="Tap to switch payment mode">${esc(it.paymentMethod)}</button>
+                <span>${fmtFriendly(it.date)}</span>
+              </div>
+            </div>
+            <div class="batch-right">
+              <strong class="tabular" style="font-size:14px">${fmtINR(it.amount)}</strong>
+              <button type="button" class="batch-rm" data-batch-rm="${idx}" aria-label="Remove">×</button>
+            </div>
+          </div>`;
+      }).join("")}</div>`;
+
+      summary.querySelectorAll("[data-batch-pm]").forEach((btn) => {
+        btn.onclick = () => {
+          const i = Number(btn.dataset.batchPm);
+          const curIdx = PAYMENT_METHODS.indexOf(state.voiceBatch[i].paymentMethod);
+          state.voiceBatch[i].paymentMethod = PAYMENT_METHODS[(curIdx + 1) % PAYMENT_METHODS.length];
+          renderVoicePreview();
+        };
+      });
+      summary.querySelectorAll("[data-batch-rm]").forEach((btn) => {
+        btn.onclick = () => {
+          const i = Number(btn.dataset.batchRm);
+          state.voiceBatch.splice(i, 1);
+          if (state.voiceBatch.length === 1) {
+            const p = state.voiceBatch[0];
+            if (p.amount !== null) document.getElementById("formAmount").value = p.amount;
+            if (p.title) document.getElementById("formTitle").value = p.title;
+            document.getElementById("formDate").value = p.date;
+            state.form.paymentMethod = p.paymentMethod;
+            state.form.category = p.category;
+            syncModalUI();
+          }
+          renderVoicePreview();
+        };
+      });
+
+      card.classList.remove("hidden");
+      if (quickBtn) {
+        quickBtn.textContent = `Save All ${items.length} Expenses (${fmtINR(total)})`;
+        quickBtn.classList.remove("hidden");
+      }
+      return;
+    }
+
+    const p = items[0];
+    summary.innerHTML = `
       <span class="tag tint-primary tabular">${p.amount !== null ? fmtINR(p.amount) : "Amount needed"}</span>
       <span class="tag ${PM_META[p.paymentMethod].tintClass}">${esc(p.paymentMethod)}</span>
       <span class="tag" style="background:var(--card);border:1px solid var(--border)">${esc((CAT_MAP[p.category] || CAT_MAP.Other).label)}</span>
@@ -725,11 +810,37 @@
     }
   }
 
+  function applyVoice(text) {
+    const items = parseVoiceExpenses(text, state.settings.defaultPaymentMethod);
+    state.voiceBatch = items;
+    if (items.length === 1) {
+      const p = items[0];
+      if (p.amount !== null) document.getElementById("formAmount").value = p.amount;
+      if (p.title) document.getElementById("formTitle").value = p.title;
+      document.getElementById("formDate").value = p.date;
+      state.form.paymentMethod = p.paymentMethod;
+      state.form.category = p.category;
+      syncModalUI();
+    } else if (items.length >= 2) {
+      const first = items[0];
+      document.getElementById("formAmount").value = first.amount;
+      document.getElementById("formTitle").value = first.title;
+      document.getElementById("formDate").value = first.date;
+      state.form.paymentMethod = first.paymentMethod;
+      state.form.category = first.category;
+      syncModalUI();
+    }
+    renderVoicePreview();
+  }
+
   function openModal({ mode = "manual", expense = null } = {}) {
-    stopMic({ abort: true });
+    if (state.recognition) stopMic({ abort: false });
     state.micTranscript = "";
+    state.voiceBatch = [];
     setHeardBadge("");
     syncVoiceLangUI();
+    const kbdBtn = document.getElementById("btnKbdDictate");
+    if (kbdBtn) kbdBtn.classList.remove("btn-kbd-highlight");
     document.getElementById("voiceTranscript").value = "";
     document.getElementById("voicePreviewCard").classList.add("hidden");
     const qb = document.getElementById("btnVoiceQuickSave");
@@ -763,7 +874,7 @@
     document.getElementById("expenseModal").classList.remove("hidden");
   }
 
-  function closeModal() { stopMic({ abort: true }); document.getElementById("expenseModal").classList.add("hidden"); }
+  function closeModal() { if (state.recognition) stopMic({ abort: false }); document.getElementById("expenseModal").classList.add("hidden"); }
 
   function download(content, name, mime) {
     const url = URL.createObjectURL(new Blob([content], { type: mime }));
@@ -802,7 +913,7 @@
 
     document.querySelectorAll(".voice-lang-chip").forEach((b) => {
       b.onclick = async () => {
-        if (state.isListening) stopMic({ abort: true });
+        if (state.isListening) stopMic({ abort: false });
         state.settings.voiceLang = b.dataset.lang;
         await window.storageAdapter.saveSettings(state.settings);
         syncVoiceLangUI();
@@ -818,24 +929,27 @@
     document.getElementById("btnHeaderVoice").onclick = () => openModal({ mode: "voice" });
     document.getElementById("btnCloseModal").onclick = closeModal;
     document.getElementById("expenseModal").onclick = (e) => { if (e.target.id === "expenseModal") closeModal(); };
-    document.querySelectorAll(".entry-mode-btn").forEach((b) => (b.onclick = () => { state.form.entryMode = b.dataset.entryMode; if (state.form.entryMode !== "voice") stopMic({ abort: true }); syncModalUI(); }));
+    document.querySelectorAll(".entry-mode-btn").forEach((b) => (b.onclick = () => { state.form.entryMode = b.dataset.entryMode; if (state.form.entryMode !== "voice" && state.recognition) stopMic({ abort: false }); syncModalUI(); }));
     document.querySelectorAll(".pm-opt").forEach((b) => (b.onclick = () => { state.form.paymentMethod = b.dataset.pm; syncModalUI(); }));
     document.getElementById("btnMicRecord").onclick = toggleMic;
     document.getElementById("btnKbdDictate").onclick = () => {
-      if (state.isListening) stopMic({ abort: true });
+      if (state.recognition) stopMic({ abort: false });
       const ta = document.getElementById("voiceTranscript");
       ta.focus();
       try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch {}
     };
     document.getElementById("btnClearVoice").onclick = () => {
-      if (state.isListening) stopMic({ abort: true });
+      if (state.recognition) stopMic({ abort: false });
       state.micTranscript = "";
+      state.voiceBatch = [];
       setHeardBadge("");
       document.getElementById("voiceTranscript").value = "";
       document.getElementById("voicePreviewCard").classList.add("hidden");
       document.getElementById("voiceNotice").classList.add("hidden");
       const qb = document.getElementById("btnVoiceQuickSave");
       if (qb) qb.classList.add("hidden");
+      const kbdBtn = document.getElementById("btnKbdDictate");
+      if (kbdBtn) kbdBtn.classList.remove("btn-kbd-highlight");
     };
     document.getElementById("voiceTranscript").oninput = (e) => {
       state.micTranscript = e.target.value.trim();
@@ -844,14 +958,37 @@
     };
     const quickSaveBtn = document.getElementById("btnVoiceQuickSave");
     if (quickSaveBtn) {
-      quickSaveBtn.onclick = () => {
+      quickSaveBtn.onclick = async () => {
+        if (state.voiceBatch && state.voiceBatch.length >= 2) {
+          const valid = state.voiceBatch.filter((it) => it.amount !== null && it.amount > 0);
+          if (!valid.length) return;
+          const nowTs = Date.now();
+          const newItems = valid.map((it, idx) => ({
+            id: genId() + "_" + idx,
+            amount: it.amount,
+            title: it.title || "Expense",
+            date: it.date || todayISO(),
+            note: "",
+            category: it.category || "Other",
+            paymentMethod: it.paymentMethod || state.settings.defaultPaymentMethod || "UPI",
+            source: "voice",
+            createdAt: nowTs - idx
+          }));
+          state.expenses.unshift(...newItems);
+          await window.storageAdapter.saveExpenses(state.expenses);
+          const total = valid.reduce((s, it) => s + Number(it.amount), 0);
+          closeModal();
+          render();
+          showToast(`Added ${valid.length} expenses (${fmtINR(total)})`);
+          return;
+        }
         const form = document.getElementById("expenseForm");
         if (typeof form.requestSubmit === "function") form.requestSubmit();
         else form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
       };
     }
-    document.addEventListener("visibilitychange", () => { if (document.hidden && state.isListening) stopMic({ abort: true }); });
-    window.addEventListener("pagehide", () => { if (state.isListening) stopMic({ abort: true }); });
+    document.addEventListener("visibilitychange", () => { if (document.hidden && state.recognition) stopMic({ abort: false }); });
+    window.addEventListener("pagehide", () => { if (state.recognition) stopMic({ abort: false }); });
     document.getElementById("formTitle").oninput = (e) => {
       if (document.getElementById("editExpenseId").value) return;
       const g = detectCategory(e.target.value), h = document.getElementById("autoCatHint");

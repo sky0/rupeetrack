@@ -1,4 +1,4 @@
-const CACHE_NAME = "rupeetrack-v5";
+const CACHE_NAME = "rupeetrack-v6";
 const ASSETS = [
   "./",
   "./index.html",

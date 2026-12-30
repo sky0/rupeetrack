@@ -75,11 +75,10 @@
   };
 
   const SAMPLE_VOICE_PHRASES = [
+    "₹100 was paid for auto, ₹250 was paid for a petrol pump, and ₹1,000 for food",
     "Okay, paid for 250",
-    "Spent 250 on lunch via UPI",
     "Paid 1450 for petrol by credit card yesterday",
     "Cash 60 for auto rickshaw",
-    "Groceries 820 on Blinkit with GPay",
     "Two fifty for coffee cash"
   ];
 
@@ -241,7 +240,9 @@
       .replace(/[.,!?₹:;/"'()]+/g, " ")
       .replace(/\b(?:okay|ok|okey|hey|hi|hello|um+|uh+|hmm+|so|well|just|actually|please|plz|like|can|could|you|me|i|ive|i've|have|had)\b/gi, " ")
       .replace(/\b(?:spent|spend|spending|paid|pay|paying|bought|buy|buying|purchased|got|ordered|order|sent|send|gave|give|charged|cost|costs|made|added|add|enter|save|record|log|track|put|expense|payment|transaction|amount|total|only)\b/gi, " ")
-      .replace(/\b(?:for|on|via|by|using|with|through|from|at|to|in|of|is|was|my|a|an|the|this|that|it|rupees?|rs|inr|bucks)\b/gi, " ")
+      .replace(/\b(?:for|on|via|by|using|with|through|from|at|to|in|of|is|was|were|been|my|a|an|the|this|that|it|rupees?|rs|inr|bucks)\b/gi, " ")
+      .replace(/^(?:and|then|also|plus)\s+/i, "")
+      .replace(/\s+(?:and|then|also|plus)$/i, "")
       .replace(/\s+/g, " ")
       .trim();
 
@@ -251,11 +252,112 @@
       title = title.charAt(0).toUpperCase() + title.slice(1);
     }
 
-    return { amount, title, paymentMethod, category, date, raw: original };
+    const explicitPm = /\b(?:credit\s*cards?|creditcard|cc|visa|mastercard|hdfc\s*card|icici\s*card|axis\s*card|amex|sbi\s*card|card|upi|g\s*pay|gpay|google\s*pay|googlepay|phone\s*pe|phonepe|pay\s*tm|paytm|bhim|qr\s*code|qr|scanner|cash|notes?|wallet\s*cash)\b/i.test(original);
+    const explicitDate = /\b(?:day before yesterday|yesterday|today|(?:last\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday))\b/i.test(original);
+
+    return { amount, title, paymentMethod, category, date, raw: original, explicitPm, explicitDate };
+  }
+
+  function hasSpokenAmount(chunk) {
+    const p = parseVoiceExpense(chunk, "UPI");
+    return Boolean(p && p.amount !== null && p.amount > 0);
+  }
+
+  function splitUnpunctuatedChunk(text) {
+    // Splits e.g. "₹100 was paid for auto ₹250 for petrol pump ₹1,000 for food"
+    // or "100 was paid for auto 250 for petrol pump 1000 for food"
+    const re = /(?:₹|rs\.?\s*|inr\s*)?\d[\d,]*(?:\.\d{1,2})?(?:\s*(?:k|thousand|lakh|lac|\/-|rupees?|rs\.?|inr|bucks)\b)?/gi;
+    const matches = [];
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      matches.push({ start: m.index, end: m.index + m[0].length, raw: m[0] });
+    }
+    if (matches.length < 2) return [text];
+
+    const cuts = [0];
+    for (let i = 1; i < matches.length; i++) {
+      const cur = matches[i];
+      const before = text.slice(Math.max(0, cur.start - 18), cur.start);
+      const after = text.slice(cur.end, cur.end + 28);
+      const hasCurrency = /₹|rs\.?|inr|rupees?|k\b|thousand|lakh|\/-/i.test(cur.raw);
+      const looksLikeCount = /\b(?:for|of|x|×)\s*$/i.test(before) && !hasCurrency;
+      const followedByExpenseCue = /^\s*(?:was\b|paid\b|spent\b|for\b|on\b|to\b|at\b|rupees?|rs\.?|inr|via\b|by\b|[a-z]{3,})/i.test(after);
+      const prevChunk = text.slice(cuts[cuts.length - 1], cur.start).trim();
+      if (!looksLikeCount && (hasCurrency || (followedByExpenseCue && /[a-z]{3,}/i.test(prevChunk)))) {
+        cuts.push(cur.start);
+      }
+    }
+    if (cuts.length === 1) return [text];
+
+    const out = [];
+    for (let i = 0; i < cuts.length; i++) {
+      const s = text.slice(cuts[i], i + 1 < cuts.length ? cuts[i + 1] : text.length).trim();
+      if (s) out.push(s);
+    }
+    return out;
+  }
+
+  function parseVoiceExpenses(rawText, defaultPm = "UPI") {
+    const original = (rawText || "").replace(/\s+/g, " ").trim();
+    if (!original) return [];
+
+    // 1. Protect decimal dots, Indian commas (1,000), and "Rs." before splitting on explicit separators
+    let safe = original
+      .replace(/(\d),(\d)/g, "$1\u0001$2")
+      .replace(/(\d)\.(\d)/g, "$1\u0002$2")
+      .replace(/\b(rs)\./gi, "$1\u0003");
+
+    const rawParts = safe
+      .split(/\s*(?:[\n;,]+|\.+|\b(?:and|then|also|plus)\b)\s*/i)
+      .map((s) => s.replace(/\u0001/g, ",").replace(/\u0002/g, ".").replace(/\u0003/g, ".").trim())
+      .filter(Boolean);
+
+    // 2. Re-merge parts without amounts (keeps "coffee and snacks 120" as one expense!)
+    const merged = [];
+    for (const part of rawParts) {
+      if (hasSpokenAmount(part)) {
+        merged.push(part);
+      } else if (merged.length) {
+        merged[merged.length - 1] += " " + part;
+      } else {
+        merged.push(part);
+      }
+    }
+
+    // 3. Handle unpunctuated multi-expense sentences
+    const finalChunks = [];
+    for (const chunk of merged) {
+      const sub = splitUnpunctuatedChunk(chunk);
+      for (const s of sub) finalChunks.push(s);
+    }
+
+    const parsed = finalChunks
+      .map((c) => parseVoiceExpense(c, defaultPm))
+      .filter(Boolean);
+
+    // If multiple parsed entries exist, only keep those with a valid amount
+    const withAmt = parsed.filter((p) => p.amount !== null && p.amount > 0);
+    if (withAmt.length >= 2) {
+      // Propagate a single shared payment method / date if only one chunk specified it
+      const explicitPms = withAmt.filter((p) => p.explicitPm);
+      if (explicitPms.length === 1) {
+        const sharedPm = explicitPms[0].paymentMethod;
+        withAmt.forEach((p) => { if (!p.explicitPm) p.paymentMethod = sharedPm; });
+      }
+      const explicitDates = withAmt.filter((p) => p.explicitDate);
+      if (explicitDates.length === 1) {
+        const sharedDate = explicitDates[0].date;
+        withAmt.forEach((p) => { if (!p.explicitDate) p.date = sharedDate; });
+      }
+      return withAmt;
+    }
+
+    const single = parseVoiceExpense(original, defaultPm);
+    return single ? [single] : [];
   }
 
   global.RupeeData = {
     PAYMENT_METHODS, PM_META, CATEGORIES, CAT_MAP, SAMPLE_VOICE_PHRASES,
-    detectCategory, parseVoiceExpense, toISODate, addDays, todayISO
+    detectCategory, parseVoiceExpense, parseVoiceExpenses, toISODate, addDays, todayISO
   };
 })(window);
